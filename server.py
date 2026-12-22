@@ -130,8 +130,8 @@ _ach_lock = threading.Lock()
 # Достижение: id -> (иконка, название, описание). Выдаются сервером после решений.
 ACH_DEFS = {
     'first_win': ('🎉', 'Первый шаг', 'Первая победа в цели дня'),
-    'streak3': ('🔥', 'Разогрев', 'Серия 3 дня подряд'),
-    'streak7': ('🔥🔥', 'Неделя без пропусков', 'Серия 7 дней подряд'),
+    'streak3': ('🔥', 'Разогрев', 'Серия 3 рабочих дня подряд'),
+    'streak7': ('🔥🔥', 'Неделя без пропусков', 'Серия 7 рабочих дней подряд'),
     'par': ('⚡', 'Оптимум', 'Реши число за оптимум действий'),
     'par_hard': ('💎', 'Бриллиант', 'Реши сложную за оптимум действий'),
     'record': ('🏆', 'Рекордесбиватель', 'Побей рекорд дня'),
@@ -141,7 +141,7 @@ ACH_DEFS = {
     'triple': ('🎯', 'Три в одном', 'Реши цель дня на всех трёх сложностях за день'),
     'score100': ('📈', 'Сотня очков', 'Набери 100+ очков за день'),
     'expr_win': ('✏️', 'Выраженец', 'Первая победа в режиме «Выражение»'),
-    'streak30': ('🔥🔥🔥', 'Месяц без пропусков', 'Серия 30 дней подряд'),
+    'streak30': ('🔥🔥🔥', 'Месяц без пропусков', 'Серия 30 рабочих дней подряд'),
     'par5': ('⚡⚡', 'Пять оптимумов', '5 решений за оптимум действий'),
     'par_expr': ('✏️⚡', 'Оптимум в выражении', 'Реши за оптимум в режиме «Выражение»'),
     'free50': ('∞∞', 'Марафон', 'Реши 50 чисел в свободной игре'),
@@ -151,6 +151,10 @@ ACH_DEFS = {
     'hinted': ('📖', 'Любопытный', 'Реши число, воспользовавшись подсказкой'),
     'rank1_free': ('👑', 'Король свободной игры', 'Первое место в рейтинге свободной игры'),
     'score500_day': ('💰', 'Сытый день', 'Набери 500+ очков за день'),
+    'points1000': ('🥉', 'Бронза очков', '1000 очков за карьеру'),
+    'points2500': ('🥈', 'Серебро очков', '2500 очков за карьеру'),
+    'points5000': ('🥇', 'Золото очков', '5000 очков за карьеру'),
+    'points10000': ('🌟', 'Легенда очков', '10 000 очков за карьеру'),
 }
 
 
@@ -230,16 +234,25 @@ def _dates_for(key: str) -> set:
 
 
 def _streak_from_dates(dates: set) -> tuple[int, int]:
-    # (текущая серия, сколько всего дней играл); если сегодня ещё не решал — серия от вчера
+    # (текущая серия, сколько всего дней играл). Серия — по рабочим дням: выходные
+    # (сб/вс) серию не рвут и в серию не входят. Если сегодня ещё не решал — серия от вчера.
     try:
         dset = {datetime.fromisoformat(s).date() for s in dates}
     except ValueError:
         return 0, 0
     today = datetime.now(MSK).date()
-    cur = today if today in dset else today - timedelta(days=1)
     streak = 0
-    while cur in dset:
-        streak += 1
+    cur = today
+    while True:
+        if cur.weekday() >= 5:  # выходной — пропуск
+            cur -= timedelta(days=1)
+            continue
+        if cur in dset:
+            streak += 1
+        elif cur == today:
+            pass  # сегодня ещё не решал — день не потерян
+        else:
+            break
         cur -= timedelta(days=1)
     return streak, len(dset)
 
@@ -260,6 +273,13 @@ def _par_solves_count(key: str) -> int:
         entry = _PAR.get(str(e.get('target')))
         if entry and e.get('actions') == entry[0]:
             n += 1
+    return n
+
+
+def _career_points(key: str) -> int:
+    # суммарные очки игрока за всё время: ежедневный режим + свободная игра
+    n = sum(e.get('score', 0) for e in _scores if e.get('name', '').lower() == key)
+    n += sum(e.get('score', 0) for e in _free if e.get('name', '').lower() == key)
     return n
 
 
@@ -342,6 +362,16 @@ def _award_achievements(key: str, ctx: dict) -> list[dict]:
                 award('rank1_free')
             if _par_solves_count(key) >= 5:
                 award('par5')
+        # ярусы очков за карьеру (общие для обоих режимов)
+        career = _career_points(key)
+        if career >= 1000:
+            award('points1000')
+        if career >= 2500:
+            award('points2500')
+        if career >= 5000:
+            award('points5000')
+        if career >= 10000:
+            award('points10000')
         if new_ids:
             _save_ach()
         return [{'id': aid, 'icon': ACH_DEFS[aid][0], 'title': ACH_DEFS[aid][1], 'desc': ACH_DEFS[aid][2]}
