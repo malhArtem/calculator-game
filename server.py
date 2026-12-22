@@ -141,6 +141,16 @@ ACH_DEFS = {
     'triple': ('🎯', 'Три в одном', 'Реши цель дня на всех трёх сложностях за день'),
     'score100': ('📈', 'Сотня очков', 'Набери 100+ очков за день'),
     'expr_win': ('✏️', 'Выраженец', 'Первая победа в режиме «Выражение»'),
+    'streak30': ('🔥🔥🔥', 'Месяц без пропусков', 'Серия 30 дней подряд'),
+    'par5': ('⚡⚡', 'Пять оптимумов', '5 решений за оптимум действий'),
+    'par_expr': ('✏️⚡', 'Оптимум в выражении', 'Реши за оптимум в режиме «Выражение»'),
+    'free50': ('∞∞', 'Марафон', 'Реши 50 чисел в свободной игре'),
+    'daily10': ('🎖️', 'Десять побед', '10 дней с победой в цели дня'),
+    'night_owl': ('🌙', 'Сова', 'Реши цель дня между 00:00 и 05:00'),
+    'lark': ('🐦', 'Жаворонок', 'Реши цель дня между 05:00 и 08:00'),
+    'hinted': ('📖', 'Любопытный', 'Реши число, воспользовавшись подсказкой'),
+    'rank1_free': ('👑', 'Король свободной игры', 'Первое место в рейтинге свободной игры'),
+    'score500_day': ('💰', 'Сытый день', 'Набери 500+ очков за день'),
 }
 
 
@@ -234,6 +244,25 @@ def _streak_from_dates(dates: set) -> tuple[int, int]:
     return streak, len(dset)
 
 
+def _par_solves_count(key: str) -> int:
+    # сколько всего решений игрока за оптимум (ежедневные + свободные);
+    # вызывающий должен держать лок того хранилища, которое читает
+    n = 0
+    for e in _scores:
+        if e.get('name', '').lower() != key or e.get('diff') not in DIFFS:
+            continue
+        entry = _PAR.get(str(target_for_date(e['diff'], e.get('date', ''))))
+        if entry and e.get('actions') == entry[0]:
+            n += 1
+    for e in _free:
+        if e.get('name', '').lower() != key:
+            continue
+        entry = _PAR.get(str(e.get('target')))
+        if entry and e.get('actions') == entry[0]:
+            n += 1
+    return n
+
+
 def _award_achievements(key: str, ctx: dict) -> list[dict]:
     # проверяет все условия и возвращает НОВЫЕ полученные достижения (иконка/название/описание).
     # kind='daily' вызывается под _lock, kind='free' — под _free_lock; _ach — под своим локом.
@@ -255,12 +284,18 @@ def _award_achievements(key: str, ctx: dict) -> list[dict]:
                 award('streak3')
             if streak >= 7:
                 award('streak7')
+            if streak >= 30:
+                award('streak30')
             # оптимум по par.json (цель дня)
             entry = _PAR.get(str(ctx['target']))
             if entry and ctx['actions'] == entry[0]:
                 award('par')
                 if ctx['diff'] == 'hard':
                     award('par_hard')
+                if ctx['mode'] == 'expr':
+                    award('par_expr')
+            if _par_solves_count(key) >= 5:
+                award('par5')
             # рекорд дня: есть прежний рекорд и он побит
             if ctx.get('prev_record', 0) > 0 and ctx['score'] > ctx['prev_record']:
                 award('record')
@@ -274,6 +309,15 @@ def _award_achievements(key: str, ctx: dict) -> list[dict]:
                           if e.get('name', '').lower() == key and e.get('date') == ctx['date'])
             if day_sum >= 100:
                 award('score100')
+            if day_sum >= 500:
+                award('score500_day')
+            if len({e.get('date') for e in _scores if e.get('name', '').lower() == key}) >= 10:
+                award('daily10')
+            hour = datetime.fromtimestamp(ctx['ts'] / 1000, MSK).hour
+            if hour < 5:
+                award('night_owl')
+            elif 5 <= hour < 8:
+                award('lark')
             if ctx['mode'] == 'expr' and sum(
                     1 for e in _scores
                     if e.get('name', '').lower() == key and (e.get('mode') or 'chain') == 'expr') == 1:
@@ -287,9 +331,17 @@ def _award_achievements(key: str, ctx: dict) -> list[dict]:
                     award('par_hard')
             if sum(1 for e in _free if e.get('name', '').lower() == key) >= 10:
                 award('free10')
+            if sum(1 for e in _free if e.get('name', '').lower() == key) >= 50:
+                award('free50')
             if sum(1 for e in _free
                    if e.get('name', '').lower() == key and e.get('date') == ctx['date']) >= 5:
                 award('free_day5')
+            if ctx.get('hints_used', 0) > 0:
+                award('hinted')
+            if ctx.get('rank') == 1:
+                award('rank1_free')
+            if _par_solves_count(key) >= 5:
+                award('par5')
         if new_ids:
             _save_ach()
         return [{'id': aid, 'icon': ACH_DEFS[aid][0], 'title': ACH_DEFS[aid][1], 'desc': ACH_DEFS[aid][2]}
@@ -328,12 +380,16 @@ def today_key() -> str:
     return datetime.now(MSK).strftime('%Y-%m-%d')
 
 
-def target_for(diff: str) -> int:
-    # детерминированная цель дня: одинакова для всех игроков и для обеих версий сервера
+def target_for_date(diff: str, date: str) -> int:
+    # детерминированная цель: одинакова для всех игроков и для обеих версий сервера
     lo, hi = DIFFS[diff]
-    digest = hashlib.sha256(f'{today_key()}:{diff}'.encode('utf-8')).hexdigest()
+    digest = hashlib.sha256(f'{date}:{diff}'.encode('utf-8')).hexdigest()
     n = int(digest[:8], 16)  # первые 4 байта как big-endian uint32
     return lo + n % (hi - lo + 1)
+
+
+def target_for(diff: str) -> int:
+    return target_for_date(diff, today_key())
 
 
 def leaderboard_for(diff: str, date: str, mode: str) -> list[dict[str, Any]]:
@@ -575,11 +631,12 @@ async def api_free_solve(request: Request) -> JSONResponse:
         points = sum(e.get('score', 0) for e in mine)
         solves = len(mine)
         listing = free_leaderboard(date)
+        rank = next((e['rank'] for e in listing if e['name'].lower() == key), None)
         new_ach = _award_achievements(key, {
             'kind': 'free', 'diff': diff, 'actions': actions, 'target': target, 'date': date,
+            'rank': rank, 'hints_used': hints_used,
         })
 
-    rank = next((e['rank'] for e in listing if e['name'].lower() == key), None)
     return JSONResponse({'ok': True, 'duplicate': duplicate, 'score': score,
                          'points': points, 'solves': solves, 'rank': rank, 'target': target,
                          'date': date, 'hintsUsed': hints_used, 'penalty': penalty, 'achievements': new_ach})
@@ -653,7 +710,7 @@ async def api_submit(request: Request) -> JSONResponse:
         new_ach = _award_achievements(key, {
             'kind': 'daily', 'diff': diff, 'mode': mode, 'actions': actions,
             'score': score, 'target': target, 'rank': rank, 'date': date,
-            'prev_record': prev_record,
+            'prev_record': prev_record, 'ts': _now_ms(),
         })
 
     return JSONResponse({'ok': True, 'score': score, 'rank': rank, 'target': target, 'date': date, 'personalBest': personal_best, 'achievements': new_ach})
