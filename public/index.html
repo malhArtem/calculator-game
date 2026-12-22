@@ -194,12 +194,18 @@
     padding: 28px; max-width: 380px; text-align: center;
     max-height: calc(100vh - 32px); overflow-y: auto;
   }
+  .modal-card, .tape { scrollbar-width: thin; scrollbar-color: #3a4568 var(--panel2); }
+  .modal-card::-webkit-scrollbar, .tape::-webkit-scrollbar { width: 10px; }
+  .modal-card::-webkit-scrollbar-track, .tape::-webkit-scrollbar-track { background: var(--panel2); border-radius: 8px; }
+  .modal-card::-webkit-scrollbar-thumb, .tape::-webkit-scrollbar-thumb { background: #3a4568; border-radius: 8px; }
+  .modal-card::-webkit-scrollbar-thumb:hover, .tape::-webkit-scrollbar-thumb:hover { background: var(--accent2); }
   .modal-card h2 { margin: 0 0 8px; color: var(--good); }
   .modal-card p { color: var(--muted); margin: 6px 0; }
   .modal-card .score { font-size: 34px; font-weight: 800; color: var(--gold); margin: 10px 0; }
   .modal-card .pb { color: var(--gold); font-weight: 700; font-size: 15px; margin: 2px 0 6px; }
-  .ach-card { max-width: 560px; }
-  .ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 12px 0; text-align: left; }
+  .ach-card { max-width: 720px; }
+  .ach-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; text-align: left; }
+  @media (min-width: 640px) { .ach-grid { grid-template-columns: repeat(3, 1fr); } }
   .ach-item { background: var(--panel2); border: 1px solid #333d5c; border-radius: 10px; padding: 8px 10px; }
   .ach-item.locked { opacity: 0.45; }
   .ach-item .ach-top { font-weight: 700; font-size: 14px; }
