@@ -378,6 +378,156 @@ def _award_achievements(key: str, ctx: dict) -> list[dict]:
                 for aid in new_ids]
 
 
+def _backfill_achievements() -> None:
+    # доначисляет достижения, которые уже истинны по истории, — для игроков,
+    # игравших до системы достижений. Запускается при старте, идемпотентна.
+    # Глобальные реконструкции (1-е место и рекорд) считаются по всем игрокам сразу.
+    rank1_keys: set[str] = set()
+    groups: dict[tuple, list] = {}
+    for e in _scores:
+        if e.get('name') and e.get('date'):
+            groups.setdefault((e['date'], e.get('diff'), e.get('mode') or 'chain'), []).append(e)
+    for grp in groups.values():
+        top = max(x.get('score', 0) for x in grp)
+        for x in grp:
+            if x.get('score', 0) == top:
+                rank1_keys.add(x['name'].lower())
+
+    free_rank1_keys: set[str] = set()
+    fday_pts: dict[str, dict[str, int]] = {}
+    for e in _free:
+        k = e.get('name', '').lower()
+        if k:
+            fday_pts.setdefault(e.get('date'), {}).setdefault(k, 0)
+            fday_pts[e['date']][k] += e.get('score', 0)
+    for day in fday_pts.values():
+        top = max(day.values())
+        for k, v in day.items():
+            if v == top:
+                free_rank1_keys.add(k)
+
+    record_keys: set[str] = set()
+    running: dict[tuple, int] = {}
+    for e in sorted(_scores, key=lambda x: x.get('ts', 0)):
+        k = (e.get('diff'), e.get('mode') or 'chain')
+        nm = e.get('name', '').lower()
+        if not nm or e.get('diff') not in DIFFS:
+            continue
+        prev = running.get(k)
+        sc = e.get('score', 0)
+        if prev is not None and sc > prev:
+            record_keys.add(nm)
+        if prev is None or sc > prev:
+            running[k] = sc
+
+    daily_by_key: dict[str, list] = {}
+    for e in _scores:
+        k = e.get('name', '').lower()
+        if k:
+            daily_by_key.setdefault(k, []).append(e)
+    free_by_key: dict[str, list] = {}
+    for e in _free:
+        k = e.get('name', '').lower()
+        if k:
+            free_by_key.setdefault(k, []).append(e)
+
+    changed = False
+    today = today_key()
+    for key in sorted(set(daily_by_key) | set(free_by_key)):
+        with _ach_lock:
+            earned = _ach.setdefault(key, {})
+            daily = daily_by_key.get(key, [])
+            free = free_by_key.get(key, [])
+
+            def award(aid: str) -> None:
+                nonlocal changed
+                if aid not in earned:
+                    earned[aid] = today
+                    changed = True
+
+            if daily:
+                award('first_win')
+            if any((e.get('mode') or 'chain') == 'expr' for e in daily):
+                award('expr_win')
+            streak, _ = _streak_from_dates({e.get('date') for e in daily if e.get('date')})
+            if streak >= 3:
+                award('streak3')
+            if streak >= 7:
+                award('streak7')
+            if streak >= 30:
+                award('streak30')
+            if len({e.get('date') for e in daily if e.get('date')}) >= 10:
+                award('daily10')
+            by_day: dict[str, set] = {}
+            for e in daily:
+                by_day.setdefault(e.get('date'), set()).add(e.get('diff'))
+            if any(ds >= {'easy', 'medium', 'hard'} for ds in by_day.values()):
+                award('triple')
+            par_count = 0
+            for e in daily:
+                if e.get('diff') in DIFFS:
+                    pe = _PAR.get(str(target_for_date(e['diff'], e.get('date', ''))))
+                    if pe and e.get('actions') == pe[0]:
+                        par_count += 1
+                        award('par')
+                        if e['diff'] == 'hard':
+                            award('par_hard')
+                        if (e.get('mode') or 'chain') == 'expr':
+                            award('par_expr')
+            for e in free:
+                pe = _PAR.get(str(e.get('target')))
+                if pe and e.get('actions') == pe[0]:
+                    par_count += 1
+                    award('par')
+                    if e.get('diff') == 'hard':
+                        award('par_hard')
+            if par_count >= 5:
+                award('par5')
+            if len(free) >= 10:
+                award('free10')
+            if len(free) >= 50:
+                award('free50')
+            fcnt: dict[str, int] = {}
+            for e in free:
+                fcnt[e.get('date')] = fcnt.get(e.get('date'), 0) + 1
+            if any(v >= 5 for v in fcnt.values()):
+                award('free_day5')
+            dsum: dict[str, int] = {}
+            for e in daily:
+                dsum[e.get('date')] = dsum.get(e.get('date'), 0) + e.get('score', 0)
+            if dsum:
+                mx = max(dsum.values())
+                if mx >= 100:
+                    award('score100')
+                if mx >= 500:
+                    award('score500_day')
+            career = sum(e.get('score', 0) for e in daily) + sum(e.get('score', 0) for e in free)
+            if career >= 1000:
+                award('points1000')
+            if career >= 2500:
+                award('points2500')
+            if career >= 5000:
+                award('points5000')
+            if career >= 10000:
+                award('points10000')
+            for e in daily + free:
+                ts = e.get('ts')
+                if isinstance(ts, (int, float)):
+                    hour = datetime.fromtimestamp(ts / 1000, MSK).hour
+                    if hour < 5:
+                        award('night_owl')
+                    elif 5 <= hour < 8:
+                        award('lark')
+            if key in rank1_keys:
+                award('rank1')
+            if key in free_rank1_keys:
+                award('rank1_free')
+            if key in record_keys:
+                award('record')
+    if changed:
+        _save_ach()
+
+
 def free_alltime_leaderboard() -> list[dict[str, Any]]:
     # все сложности вместе
     agg: dict[str, dict[str, Any]] = {}
@@ -776,6 +926,7 @@ _load_free()
 _load_par()
 _load_ach()
 _migrate_scores()
+_backfill_achievements()
 
 if __name__ == '__main__':
     import uvicorn
