@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Данные и секреты: создаются при первом запуске, в репозиторий не коммитятся
+secret.json
+scores.json
+freedata.json
+achievements.json
+
+# Временные папки тестов
+.temptest*/

@@ -1,0 +1,9 @@
+.venv/
+.venv-tmp/
+__pycache__/
+*.pyc
+scores.json
+screenshots/
+node_modules/
+.git/
+DEPLOY.md

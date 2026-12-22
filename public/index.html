@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Числовая битва — соревновательный калькулятор</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#12151f">
+<style>
+  :root {
+    --bg: #12151f;
+    --panel: #1c2130;
+    --panel2: #232a3d;
+    --text: #e8ecf5;
+    --muted: #8b93a7;
+    --accent: #ff9f43;
+    --accent2: #4bcffa;
+    --good: #2ecc71;
+    --bad: #ff6b6b;
+    --gold: #ffd166;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(1200px 800px at 20% -10%, #2a3350 0%, var(--bg) 55%);
+    color: var(--text);
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 12px 16px 24px;
+  }
+  .app { width: 100%; max-width: 960px; }
+  header h1 { margin: 0 0 2px; font-size: 24px; }
+  header p { margin: 0 0 6px; color: var(--muted); font-size: 14px; }
+
+  .name-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .name-row label { color: var(--muted); font-size: 14px; }
+  .name-row input {
+    background: var(--panel2); border: 1px solid #333d5c; color: var(--text);
+    padding: 6px 12px; border-radius: 10px; font-size: 15px; width: 220px;
+  }
+  .name-row input:focus { outline: 2px solid var(--accent2); border-color: transparent; }
+  .name-row .streak {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 13px; font-weight: 600; color: var(--gold);
+    background: rgba(255, 159, 67, 0.12);
+    border: 1px solid rgba(255, 159, 67, 0.45);
+    border-radius: 999px; padding: 3px 10px;
+  }
+  .name-row .streak .flame { font-size: 16px; line-height: 1; }
+  .name-row .streak b { color: #fff; font-size: 15px; font-weight: 800; }
+  .name-row button.share {
+    background: var(--panel2); color: var(--text); border: 1px solid #333d5c;
+    border-radius: 999px; padding: 6px 14px; font-size: 14px; font-weight: 600;
+    cursor: pointer; line-height: 1; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .name-row button.share:hover { border-color: var(--accent2); }
+  .site-footer { text-align: center; margin: 16px 0 6px; }
+  .site-footer a { color: var(--muted); font-size: 13px; text-decoration: none; }
+  .site-footer a:hover { color: var(--accent2); text-decoration: underline; }
+  .tape .hint { color: var(--muted); }
+
+  .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .layout > section { min-width: 0; } /* панель не должна раздувать grid-колонку содержимым */
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid #2c3450;
+    border-radius: 16px;
+    padding: 12px;
+  }
+
+  .target-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .target-box { text-align: left; }
+  .target-box .label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 1px; }
+  .target {
+    font-size: 40px; font-weight: 800; min-width: 6ch;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(90deg, var(--accent), #ff6b6b);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .diffs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .diffs button {
+    background: var(--panel2); color: var(--muted); border: 1px solid #333d5c;
+    padding: 5px 12px; border-radius: 999px; cursor: pointer; font-size: 13px;
+  }
+  .diffs button[data-diff="easy"] { color: #6ee7a0; }
+  .diffs button[data-diff="medium"] { color: #ffd166; }
+  .diffs button[data-diff="hard"] { color: #ff8787; }
+  .diffs button.active { background: var(--accent); color: #1a1a1a; border-color: var(--accent); font-weight: 700; }
+  .diffs-row { justify-content: flex-start; margin-top: 8px; }
+  .play-row { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .play-row button {
+    background: var(--panel2); color: var(--muted); border: 1px solid #333d5c;
+    padding: 5px 12px; border-radius: 999px; cursor: pointer; font-size: 13px;
+  }
+  .play-row button.active { background: var(--good); color: #08240f; border-color: var(--good); font-weight: 700; }
+
+  .mode-row { display: flex; gap: 6px; margin: 10px 0 8px; flex-wrap: wrap; }
+  .mode-row button {
+    background: var(--panel2); color: var(--muted); border: 1px solid #333d5c;
+    padding: 7px 16px; border-radius: 999px; cursor: pointer; font-size: 14px;
+  }
+  .mode-row button.active { background: var(--accent2); color: #062a33; border-color: var(--accent2); font-weight: 700; }
+
+  .expr-row { margin: 8px 0; }
+  .expr-row input {
+    width: 100%; background: #0d1019; border: 1px solid #333d5c; color: var(--text);
+    padding: 11px 12px; border-radius: 12px; font-size: 22px; font-weight: 700;
+    font-family: Consolas, 'Courier New', monospace; letter-spacing: 1px;
+  }
+  .expr-row input:focus { outline: 2px solid var(--accent2); border-color: transparent; }
+  .keys.expr-util { margin-top: 8px; margin-bottom: 8px; grid-template-columns: repeat(3, 1fr); }
+
+  .hint-inline { display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+  .hint-inline b { color: var(--text); }
+  .tape {
+    background: #0d1019; border: 1px solid #2c3450; border-radius: 12px;
+    padding: 8px 14px; margin-bottom: 8px; height: 92px; overflow-y: auto;
+    overscroll-behavior: contain;
+    font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .tape .step { padding: 2px 0; }
+  .tape .step:last-child { color: var(--accent2); font-weight: 600; }
+  .tape .empty { color: #4a5165; }
+
+  .display {
+    background: #0d1019; border-radius: 12px; padding: 8px 14px; margin-bottom: 8px;
+    border: 1px solid #2c3450;
+  }
+  .preview { text-align: right; color: var(--good); font-size: 15px; font-weight: 600; min-height: 20px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+  .current { font-size: 34px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .keys button {
+    font-size: 21px; font-weight: 700; padding: 10px 0; border-radius: 12px;
+    border: 1px solid #333d5c; background: var(--panel2); color: var(--text);
+    cursor: pointer; transition: transform .05s, background .15s;
+    user-select: none;
+  }
+  .keys button:hover { background: #2b3450; }
+  .keys button:active { transform: scale(0.96); }
+  .keys button.op { background: #3a2c1a; color: var(--accent); border-color: #5c452a; }
+  .keys button.op:hover { background: #4a3820; }
+  .keys button.util { color: var(--muted); }
+  .keys button.danger { color: var(--bad); }
+
+  .controls { display: flex; gap: 8px; margin-top: 8px; }
+  .controls button {
+    flex: 1; padding: 10px; border-radius: 12px; font-size: 14px; font-weight: 700;
+    border: none; cursor: pointer;
+  }
+  #newGame { background: var(--good); color: #08240f; }
+  #undoBtn { background: var(--panel2); color: var(--text); border: 1px solid #333d5c; }
+  #hintBtn { flex: 0 0 auto; padding: 10px 14px; background: var(--panel2); color: var(--muted); border: 1px solid #333d5c; }
+  .keys button:disabled, .controls button:disabled { opacity: 0.35; pointer-events: none; }
+
+  #message { min-height: 16px; margin-top: 4px; font-size: 14px; color: var(--bad); text-align: center; }
+
+  details.rules { margin-top: 10px; color: var(--muted); font-size: 14px; }
+  details.rules summary { cursor: pointer; color: var(--accent2); }
+  details.rules li { margin: 4px 0; }
+
+  .range-row { display: flex; gap: 6px; margin: 8px 0; flex-wrap: wrap; }
+  .range-row button {
+    background: var(--panel2); color: var(--muted); border: 1px solid #333d5c;
+    padding: 4px 10px; border-radius: 999px; cursor: pointer; font-size: 12px;
+  }
+  .range-row button.active { background: var(--accent2); color: #062a33; border-color: var(--accent2); font-weight: 700; }
+  .record-line { color: var(--gold); font-size: 13px; margin-top: 8px; }
+  .rating h2 { margin: 0 0 4px; font-size: 18px; }
+  .rating .date-line { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 7px 8px; text-align: left; border-bottom: 1px solid #2c3450; overflow-wrap: anywhere; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  tr.me td { color: var(--accent2); font-weight: 700; }
+  tr:first-place td { color: var(--gold); }
+  .empty-lb { color: var(--muted); text-align: center; padding: 18px 0; }
+  #refreshLb, #refreshFreeLb {
+    margin-top: 10px; background: none; border: 1px solid #333d5c; color: var(--muted);
+    padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px;
+  }
+  #refreshLb:hover, #refreshFreeLb:hover { color: var(--text); border-color: var(--accent2); }
+
+  .modal {
+    position: fixed; inset: 0; background: rgba(0,0,0,.65);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal.show { display: flex; }
+  .modal-card {
+    background: var(--panel); border: 1px solid #3a4568; border-radius: 16px;
+    padding: 28px; max-width: 380px; text-align: center;
+  }
+  .modal-card h2 { margin: 0 0 8px; color: var(--good); }
+  .modal-card p { color: var(--muted); margin: 6px 0; }
+  .modal-card .score { font-size: 34px; font-weight: 800; color: var(--gold); margin: 10px 0; }
+  .modal-card .pb { color: var(--gold); font-weight: 700; font-size: 15px; margin: 2px 0 6px; }
+  .ach-card { max-width: 560px; }
+  .ach-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; text-align: left; }
+  .ach-item { background: var(--panel2); border: 1px solid #333d5c; border-radius: 10px; padding: 8px 10px; }
+  .ach-item.locked { opacity: 0.45; }
+  .ach-item .ach-top { font-weight: 700; font-size: 14px; }
+  .ach-item .ach-desc { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .ach-item .ach-date { color: var(--good); font-size: 11px; margin-top: 2px; }
+  #achClose { background: var(--panel2); color: var(--text); }
+  .ach-pop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 60; pointer-events: none; }
+  .ach-pop.show { display: flex; }
+  .ach-pop-card {
+    background: linear-gradient(160deg, #2a2410, #1c2130);
+    border: 2px solid var(--gold); border-radius: 18px;
+    padding: 22px 34px; text-align: center; max-width: 340px;
+    box-shadow: 0 0 40px rgba(255, 209, 102, 0.35);
+    animation: achPopIn .35s ease;
+  }
+  @keyframes achPopIn { from { transform: scale(0.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .ach-pop-icon { font-size: 44px; line-height: 1; }
+  .ach-pop-label { color: var(--gold); font-weight: 800; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; margin-top: 8px; }
+  .ach-pop-name { font-size: 22px; font-weight: 800; margin-top: 4px; }
+  .ach-pop-desc { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  #achPopClose {
+    margin-top: 14px; padding: 8px 24px; border-radius: 10px; border: none;
+    background: var(--gold); color: #1a1a1a; font-size: 14px; font-weight: 700;
+    cursor: pointer; pointer-events: auto;
+  }
+  .modal-card button {
+    margin: 6px; padding: 10px 18px; border-radius: 10px; border: none;
+    font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  #againBtn { background: var(--good); color: #08240f; }
+  #modalShareBtn { background: var(--panel2); color: var(--text); }
+  #closeBtn { background: var(--panel2); color: var(--text); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🎯 Числовая битва</h1>
+    <p>Цель дня одна для всех. Только цифры 0–9, минимум действий.</p>
+    <div class="name-row">
+      <label for="playerName">Ваше имя:</label>
+      <input id="playerName" maxlength="24" placeholder="Никнейм" title="С этим именем вы попадёте в общий рейтинг">
+      <span id="streakSpan" class="streak" style="display:none"><span class="flame">🔥</span> Серия: <b id="streakVal">0</b> дн.</span>
+      <button id="shareBtn" class="share" title="Скопировать результат или вызов друзьям">📋 Поделиться</button>
+      <button id="achBtn" class="share" title="Твои достижения">🏆</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Игра -->
+    <section class="panel">
+      <div class="play-row" id="playRow">
+        <button data-play="daily" class="active" title="Соревнование: цель дня общая для всех игроков, результат попадает в рейтинг">🎯 Цель дня</button>
+        <button data-play="free" title="Бесконечная игра со случайными числами — без рейтинга, для тренировки">∞ Свободная</button>
+      </div>
+
+      <div class="target-row">
+        <div class="target-box">
+          <div class="label" id="targetLabel">Цель дня</div>
+          <div class="target" id="target">…</div>
+        </div>
+      </div>
+
+      <div class="diffs diffs-row" id="diffs">
+        <button data-diff="easy">Лёгкая</button>
+        <button data-diff="medium" class="active">Средняя</button>
+        <button data-diff="hard">Сложная</button>
+      </div>
+
+      <div class="mode-row" id="modeRow">
+        <button data-mode="chain" class="active" title="Классический режим: операции по одной применяются к результату">⛓ Цепочка</button>
+        <button data-mode="expr" title="Весь пример в поле ввода: скобки и приоритет операций как в математике">✏️ Выражение</button>
+      </div>
+
+      <div class="expr-row" id="exprRow" style="display:none">
+        <input id="exprInput" type="text" autocomplete="off" spellcheck="false" placeholder="например: (5+3)*2-7">
+      </div>
+
+      <div class="tape" id="tape"><div class="empty">здесь появятся все шаги с результатами</div></div>
+
+      <div class="display">
+        <div class="hint-inline"><span>До цели: <b id="diffToTarget">—</b></span><span>Действий: <b id="actions">0</b></span></div>
+        <div class="preview" id="preview">нажми цифру (0–9), затем операцию</div>
+        <div class="current" id="current">0</div>
+      </div>
+
+      <div class="keys" id="keys">
+        <button data-digit="7">7</button>
+        <button data-digit="8">8</button>
+        <button data-digit="9">9</button>
+        <button class="op" data-op="÷" title="делить">÷</button>
+        <button data-digit="4">4</button>
+        <button data-digit="5">5</button>
+        <button data-digit="6">6</button>
+        <button class="op" data-op="×" title="умножить">×</button>
+        <button data-digit="1">1</button>
+        <button data-digit="2">2</button>
+        <button data-digit="3">3</button>
+        <button class="op" data-op="−" title="вычесть">−</button>
+        <button data-digit="0">0</button>
+        <button class="util" id="clearKey" title="Стереть весь ввод сразу: цифру и операцию. Результат сохраняется">C</button>
+        <button class="util" id="equalsKey" title="Применить последнюю операцию">=</button>
+        <button class="op" data-op="+" title="прибавить">+</button>
+      </div>
+
+      <div class="keys expr-util" id="exprUtil" style="display:none">
+        <button data-append="(" title="открыть скобку">(</button>
+        <button data-append=")" title="закрыть скобку">)</button>
+        <button id="exprBack" title="стереть последний символ выражения">←</button>
+      </div>
+
+      <div class="controls">
+        <button id="newGame" title="Начать с нуля">🔄 Сброс</button>
+        <button id="undoBtn" title="Вернуть последний засчитанный шаг">⌫ Отменить шаг</button>
+        <button id="hintBtn" style="display:none" title="Подсказка по этому числу (стоит 25 очков за каждую)">💡</button>
+      </div>
+      <div id="message"></div>
+
+      <details class="rules">
+        <summary>Правила</summary>
+        <ul>
+          <li>Цель генерируется сервером и одинакова для всех игроков; обновляется каждый день (ночь по Москве).</li>
+          <li>🔥 Серия — сколько дней подряд ты решаешь цель дня (считает сервер, видна под целью). Кнопка 📋 копирует твой результат или вызов друзьям.</li>
+          <li><b>∞ Свободная</b>: бесконечные числа выбранной сложности — после верного ответа сразу выдаётся следующее. Очки (число ÷ действия) суммируются за день: общий рейтинг свободной игры — отдельно для каждой сложности.</li>
+          <li><b>⛓ Цепочка</b>: стартуешь с нуля, шаги «цифра (0–9) → операция → …». Операции применяются по одной к результату.</li>
+          <li><b>✏️ Выражение</b>: пиши весь пример в поле ввода — скобки и приоритет операций как в математике (× ÷ раньше + −). Значение и шаги упрощения пересчитываются в реальном времени.</li>
+          <li>Числа всегда однозначные (0–9): «12» не пройдёт — только отдельные цифры.</li>
+          <li>Лента показывает промежуточные результаты: в цепочке — каждый шаг, в выражении — как пример упрощается шаг за шагом.</li>
+          <li><b>C</b> — стирает ввод (цифру и операцию), <b>⌫</b> — отменяет последний шаг <b>целиком</b> за одно нажатие: лента теряет последнюю строку, калькулятор возвращается к предыдущему результату. В выражении <b>⌫</b> стирает символ.</li>
+          <li>Действия = число операций; в выражении скобки не считаются. Очки = балл сложности × 5 ÷ действия (лёгкая 50 · средняя 100 · сложная 200): чем выше сложность, тем больше очков — типичное решение даёт ~70 / ~100 / ~150 очков соответственно, решай быстрее — получай больше. Рейтинги режимов раздельные; в свободной игре рейтинг общий для всех сложностей.</li>
+          <li>💡 Подсказка (только в свободной игре): каждая подсказка списывает 25 очков с результата за это число. Первая показывает длину оптимума и первую цифру, следующие — шаги пути. В цели дня подсказок нет.</li>
+          <li>🏆 Достижения — 12 наград за победы, серии и решения за оптимум. Кнопка 🏆 рядом с именем показывает, какие получены; неполученные видны серыми с условием.</li>
+          <li>Клавиатура: цифры, + − * / ( ) , Backspace — отменить шаг, Esc — стереть, Delete — сброс.</li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- Общий рейтинг / свободная игра -->
+    <section class="panel rating">
+      <div id="dailyBlock">
+        <h2>🏆 Рейтинг дня</h2>
+        <div class="date-line" id="lbDate">загрузка…</div>
+        <div class="range-row">
+          <button data-range="today" class="active" title="Лучшие результаты за сегодняшний день">Сегодня</button>
+          <button data-range="alltime" title="Сумма очков за все дни">За всё время</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>#</th><th>Игрок</th><th id="lbCol3">Действия</th><th id="lbCol4">Очки</th></tr>
+          </thead>
+          <tbody id="lbBody"></tbody>
+        </table>
+        <div class="empty-lb" id="emptyLb">Сегодня пока никто не победил — будь первым!</div>
+        <div class="record-line" id="recordLine" style="display:none"></div>
+        <button id="refreshLb">⟳ Обновить</button>
+      </div>
+      <div id="freeBlock" style="display:none">
+        <h2>∞ Свободная игра</h2>
+        <div class="date-line" id="freeLbDate">загрузка…</div>
+        <div class="range-row">
+          <button data-range="today" class="active" title="Очки за сегодняшний день">Сегодня</button>
+          <button data-range="alltime" title="Сумма очков за все дни">За всё время</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>#</th><th>Игрок</th><th>Решено</th><th>Очки</th></tr>
+          </thead>
+          <tbody id="freeLbBody"></tbody>
+        </table>
+        <div class="empty-lb" id="freeEmptyLb">Пока никто не решал — будь первым!</div>
+        <div class="record-line" id="freeRecordLine" style="display:none"></div>
+        <button id="refreshFreeLb">⟳ Обновить</button>
+        <div class="date-line" id="freeStatsLine">—</div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="site-footer">
+    <a href="https://github.com/malhArtem/calculator-game" target="_blank" rel="noopener">🎯 Числовая битва — исходный код на GitHub</a>
+  </footer>
+</div>
+
+<!-- Модалка победы -->
+<div class="modal" id="modal">
+  <div class="modal-card">
+    <h2>🎉 Победа!</h2>
+    <p id="modalText"></p>
+    <div class="score" id="modalScore"></div>
+    <div class="pb" id="modalPb" style="display:none"></div>
+    <button id="againBtn">Играть снова</button>
+    <button id="modalShareBtn">📋 Поделиться</button>
+    <button id="closeBtn">Закрыть</button>
+  </div>
+</div>
+
+<!-- Модалка достижений -->
+<div class="modal" id="achModal">
+  <div class="modal-card ach-card">
+    <h2>🏆 Достижения</h2>
+    <div class="ach-grid" id="achGrid"></div>
+    <button id="achClose">Закрыть</button>
+  </div>
+</div>
+
+<!-- Всплывашка получения достижения -->
+<div class="ach-pop" id="achPop">
+  <div class="ach-pop-card">
+    <div class="ach-pop-icon" id="achPopIcon">🏆</div>
+    <div class="ach-pop-label" id="achPopLabel">Достижение получено!</div>
+    <div class="ach-pop-name" id="achPopName"></div>
+    <div class="ach-pop-desc" id="achPopDesc"></div>
+    <button id="achPopClose">Закрыть</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const NAME_KEY = '***';
+
+  const FREE_STATS_STORE = 'freeStatsV1';
+  const FREE_RANGES = { easy: [100, 999], medium: [1000, 9999], hard: [10000, 99999] };
+
+  const $ = (id) => document.getElementById(id);
+  const targetEl = $('target'), currentEl = $('current'), actionsEl = $('actions'),
+        diffToTargetEl = $('diffToTarget'), previewEl = $('preview'), tapeEl = $('tape'),
+        messageEl = $('message'), lbBody = $('lbBody'), emptyLb = $('emptyLb'),
+        lbDate = $('lbDate'), modal = $('modal'), modalText = $('modalText'),
+        modalScore = $('modalScore'), nameInput = $('playerName'), exprInput = $('exprInput');
+
+  let state = null;
+  let pendingSubmit = null;
+  let msgTimer = null;
+  let freeStats = null;
+  let lbRange = 'today';
+  let lastResult = null;
+
+  function fmt(n) {
+    if (!isFinite(n)) return '∞';
+    return String(Math.round(n * 10000) / 10000);
+  }
+
+  function fmtDate(iso) {
+    const p = String(iso || '').split('-');
+    return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : String(iso || '');
+  }
+
+  // --- PURE-START --- (чистая логика выражений; вынесена для тестов)
+  function applyOp(a, op, b) {
+    switch (op) {
+      case '+': return a + b;
+      case '−': return a - b;
+      case '×': return a * b;
+      case '÷': return b === 0 ? null : a / b;
+    }
+  }
+
+  // вычисляет плоское выражение без скобок (содержимое самых внутренних скобок)
+  function evalFlat(ts) {
+    let work = ts.slice();
+    let progressed = true;
+    while (progressed) {
+      progressed = false;
+      for (let k = 1; k < work.length - 1; k++) {
+        const tk = work[k];
+        if (tk.t === 'o' && (tk.v === '×' || tk.v === '÷') && work[k - 1].t === 'n' && work[k + 1].t === 'n') {
+          if (tk.v === '÷' && work[k + 1].v === 0) return { error: 'деление на ноль' };
+          const v = applyOp(work[k - 1].v, tk.v, work[k + 1].v);
+          work = work.slice(0, k - 1).concat([{ t: 'n', v }], work.slice(k + 2));
+          progressed = true;
+          break;
+        }
+      }
+      if (progressed) continue;
+      for (let k = 1; k < work.length - 1; k++) {
+        const tk = work[k];
+        if (tk.t === 'o' && work[k - 1].t === 'n' && work[k + 1].t === 'n') {
+          const v = applyOp(work[k - 1].v, tk.v, work[k + 1].v);
+          work = work.slice(0, k - 1).concat([{ t: 'n', v }], work.slice(k + 2));
+          progressed = true;
+          break;
+        }
+      }
+    }
+    if (work.length !== 1 || work[0].t !== 'n') return { error: 'ошибка внутри скобок' };
+    return { value: work[0].v };
+  }
+
+  // проверяет выражение и упрощает его по шагам:
+  // сначала самые внутренние скобки, затем × ÷, затем + − (слева направо)
+  function evaluateExpression(raw) {
+    const res = { value: null, steps: [], error: null, actions: 0 };
+    const src = String(raw).replace(/\s+/g, '').replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+    if (!src) { res.error = 'пусто — начни с цифры'; return res; }
+    const toks = [];
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (ch >= '0' && ch <= '9') {
+        let j = i;
+        while (j < src.length && src[j] >= '0' && src[j] <= '9') j++;
+        if (j - i > 1) { res.error = '«' + src.slice(i, j) + '» — многозначное число, разрешены только цифры 0–9'; return res; }
+        toks.push({ t: 'n', v: +ch });
+        i = j;
+      } else if (ch === '+' || ch === '−' || ch === '×' || ch === '÷') { toks.push({ t: 'o', v: ch }); i++; }
+      else if (ch === '(' || ch === ')') { toks.push({ t: 'p', v: ch }); i++; }
+      else { res.error = 'символ «' + ch + '» не разрешён'; return res; }
+    }
+    res.actions = toks.filter(tk => tk.t === 'o').length;
+    let bal = 0;
+    for (const tk of toks) {
+      if (tk.v === '(') bal++;
+      if (tk.v === ')') { bal--; if (bal < 0) { res.error = 'лишняя скобка «)»'; return res; } }
+    }
+    if (bal > 0) { res.error = 'не закрыта скобка «(»'; return res; }
+    const render = (ts) => ts.map(tk => tk.t === 'n' ? (tk.v < 0 ? '(−' + Math.abs(tk.v) + ')' : String(tk.v)) : tk.v).join('');
+    let work = toks.slice();
+    res.steps.push(render(work));
+    let guard = 0;
+    while (work.length > 1) {
+      if (++guard > 500) { res.error = 'выражение слишком длинное'; return res; }
+      // 1) самые внутренние скобки
+      let found = null;
+      for (let k = 0; k < work.length && !found; k++) {
+        if (work[k].t !== 'p' || work[k].v !== '(') continue;
+        let depth = 0, close = -1;
+        for (let m = k; m < work.length; m++) {
+          if (work[m].v === '(') depth++;
+          else if (work[m].v === ')') { depth--; if (depth === 0) { close = m; break; } }
+        }
+        if (close <= k) continue;
+        let hasInner = false;
+        for (let m = k + 1; m < close; m++) if (work[m].t === 'p') hasInner = true;
+        if (!hasInner) found = [k, close];
+      }
+      if (found) {
+        const k = found[0], close = found[1];
+        const inner = work.slice(k + 1, close);
+        if (!inner.length) { res.error = 'пустые скобки «()»'; return res; }
+        const r = evalFlat(inner);
+        if (r.error) { res.error = r.error; return res; }
+        work = work.slice(0, k).concat([{ t: 'n', v: r.value }], work.slice(close + 1));
+        res.steps.push(render(work));
+        continue;
+      }
+      // 2) сначала × и ÷ (слева направо), затем + и −
+      let idx = -1;
+      for (let k = 1; k < work.length - 1; k++) {
+        if (work[k].t === 'o' && (work[k].v === '×' || work[k].v === '÷')) { idx = k; break; }
+      }
+      if (idx === -1) {
+        for (let k = 1; k < work.length - 1; k++) {
+          if (work[k].t === 'o') { idx = k; break; }
+        }
+      }
+      if (idx === -1) {
+        const last = work[work.length - 1];
+        if (last.t === 'o') res.error = 'операция в конце — нужно число';
+        else if (work[0].t === 'o') res.error = 'выражение должно начинаться с цифры';
+        else res.error = 'некорректное выражение: число, операция, число';
+        return res;
+      }
+      const left = work[idx - 1], op = work[idx], right = work[idx + 1];
+      if (left.t !== 'n' || right.t !== 'n') { res.error = 'некорректное выражение: число, операция, число'; return res; }
+      if (op.v === '÷' && right.v === 0) { res.error = 'деление на ноль'; return res; }
+      const v = applyOp(left.v, op.v, right.v);
+      work = work.slice(0, idx - 1).concat([{ t: 'n', v }], work.slice(idx + 2));
+      res.steps.push(render(work));
+    }
+    if (work.length === 1 && work[0].t === 'n') { res.value = work[0].v; return res; }
+    res.error = 'некорректное выражение';
+    return res;
+  }
+  // --- PURE-END ---
+
+  function resetBoard() {
+    state = {
+      diff: state ? state.diff : 'medium',
+      target: state ? state.target : null,
+      mode: state ? state.mode : 'chain',
+      playMode: state ? state.playMode : 'daily',
+      freeToken: state ? state.freeToken : null,
+      acc: 0,
+      op: null,
+      operand: null,
+      actions: 0,
+      tape: [],
+      hintLines: [],
+      history: [],
+      expr: '',
+      exprEval: null,
+      exprShown: null,
+      over: false,
+      startTime: Date.now(),
+    };
+    exprInput.value = '';
+    pendingSubmit = null;
+    render();
+  }
+
+  // лента: шаги + подсказки. Подсказки копятся строками и не теряются;
+  // лента фиксированной высоты — появление подсказок ничего не сдвигает
+  function drawTape(stepLines) {
+    tapeEl.innerHTML = '';
+    if (!stepLines.length && !state.hintLines.length) {
+      const div = document.createElement('div');
+      div.className = 'empty';
+      div.textContent = state.mode === 'expr' ? 'лента упрощения появится по мере ввода примера' : 'здесь появятся все шаги с результатами';
+      tapeEl.appendChild(div);
+      return;
+    }
+    stepLines.forEach(line => {
+      const div = document.createElement('div');
+      div.className = 'step';
+      div.textContent = line;
+      tapeEl.appendChild(div);
+    });
+    state.hintLines.forEach(line => {
+      const div = document.createElement('div');
+      div.className = 'hint';
+      div.textContent = line;
+      tapeEl.appendChild(div);
+    });
+    tapeEl.scrollTop = tapeEl.scrollHeight;
+  }
+
+  function render() {
+    if (!state) return;
+    const isExpr = state.mode === 'expr';
+    const nothingTyped = state.operand === null && state.op === null;
+    $('clearKey').disabled = isExpr ? !state.expr : nothingTyped;
+    $('undoBtn').disabled = isExpr ? !state.expr : !state.history.length;
+    targetEl.textContent = state.target !== null ? fmt(state.target) : '…';
+    if (state.mode === 'expr') {
+      const r = state.exprEval || { value: null, steps: [], error: null, actions: 0 };
+      const shown = state.exprShown !== null ? state.exprShown : 0;
+      currentEl.textContent = fmt(shown);
+      actionsEl.textContent = r.actions;
+      if (state.target !== null) {
+        const d = state.target - shown;
+        diffToTargetEl.textContent = (d >= 0 ? '+' : '−') + fmt(Math.abs(d));
+      } else {
+        diffToTargetEl.textContent = '—';
+      }
+      drawTape(r.steps);
+      if (r.error) {
+        previewEl.textContent = '⚠ ' + r.error;
+        previewEl.style.color = 'var(--bad)';
+      } else if (r.value !== null) {
+        // значение уже показано крупным числом и в ленте — здесь только статус валидности
+        previewEl.textContent = '✓';
+        previewEl.style.color = 'var(--good)';
+      } else {
+        previewEl.textContent = 'напиши пример: цифры 0–9, + − × ÷ и скобки';
+        previewEl.style.color = 'var(--good)';
+      }
+      return;
+    }
+    const shown = state.operand !== null ? state.operand : state.acc;
+    currentEl.textContent = fmt(shown);
+    actionsEl.textContent = state.actions;
+    if (state.target !== null) {
+      const d = state.target - shown;
+      diffToTargetEl.textContent = (d >= 0 ? '+' : '−') + fmt(Math.abs(d));
+    } else {
+      diffToTargetEl.textContent = '—';
+    }
+    // лента промежуточных результатов: каждый шаг со своим результатом
+    drawTape(state.tape);
+    // строка ввода над результатом
+    let preview;
+    if (state.operand !== null && state.op !== null) preview = `${fmt(state.acc)} ${state.op} ${state.operand} = ?`;
+    else if (state.operand !== null) preview = (state.acc !== 0 || state.actions > 0)
+      ? `ввод: ${state.operand} — операция применится к ${fmt(state.acc)}`
+      : `ввод: ${state.operand} — теперь операция`;
+    else if (state.op !== null) preview = `${fmt(state.acc)} ${state.op} ? — введи цифру`;
+    else preview = state.acc !== 0 ? 'продолжай: цифра → операция' : 'нажми цифру (0–9), затем операцию';
+    previewEl.textContent = preview;
+    previewEl.style.color = 'var(--good)';
+  }
+
+  function flash(msg, ok) {
+    messageEl.textContent = msg;
+    messageEl.style.color = ok ? 'var(--good)' : 'var(--bad)';
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => { messageEl.textContent = ''; }, 3000);
+  }
+
+  // --- свободная игра (∞): случайные числа, счёт и серия хранятся локально ---
+  function loadFreeStats() {
+    const today = new Date().toLocaleDateString('sv-SE');
+    try {
+      const s = JSON.parse(localStorage.getItem(FREE_STATS_STORE));
+      if (s && s.date === today) return { date: today, solved: s.solved | 0, streak: s.streak | 0, best: s.best | 0 };
+    } catch { /* повреждённые данные — начинаем заново */ }
+    return { date: today, solved: 0, streak: 0, best: 0 };
+  }
+
+  function saveFreeStats() {
+    try { localStorage.setItem(FREE_STATS_STORE, JSON.stringify(freeStats)); } catch { /* хранилище недоступно */ }
+  }
+
+  function randInt(lo, hi) { return Math.floor(Math.random() * (hi - lo + 1)) + lo; }
+
+  async function newFreeTarget() {
+    let t = null;
+    let token = null;
+    try {
+      const r = await fetch('/api/free/number?diff=' + state.diff);
+      if (r.ok) {
+        const d = await r.json();
+        if (typeof d.target === 'number' && d.token) { t = d.target; token = d.token; }
+      }
+    } catch { /* сервер недоступен — офлайн-тренировка */ }
+    if (t === null) {
+      const [lo, hi] = FREE_RANGES[state.diff];
+      t = randInt(lo, hi);
+      if (t === state.target) t = randInt(lo, hi); // не повторяем прошлое число
+    }
+    state.freeToken = token;
+    state.target = t;
+    resetBoard();
+  }
+
+  function renderFreeStats() {
+    $('freeStatsLine').textContent = 'Решено сегодня: ' + freeStats.solved + ' · Серия: ' + freeStats.streak + ' · Лучшая серия: ' + freeStats.best;
+  }
+
+  async function refreshFreeLB() {
+    if (!state || state.playMode !== 'free') return;
+    try {
+      const r = await fetch('/api/free/leaderboard?range=' + lbRange);
+      if (!r.ok) throw new Error();
+      renderFreeLB(await r.json());
+    } catch {
+      $('freeLbDate').textContent = 'рейтинг свободной игры недоступен';
+    }
+  }
+
+  function renderFreeLB(d) {
+    $('freeLbDate').textContent = 'все сложности · ' + (d.range === 'alltime' ? 'за всё время' : fmtDate(d.date));
+    const myName = (nameInput.value || '').trim().toLowerCase();
+    const body = $('freeLbBody');
+    body.innerHTML = '';
+    $('freeEmptyLb').style.display = d.list.length ? 'none' : 'block';
+    $('freeEmptyLb').textContent = d.range === 'alltime' ? 'Пока нет результатов — стань первым в вечном топ!' : 'Пока никто не решал — будь первым!';
+    d.list.forEach(e => {
+      const tr = document.createElement('tr');
+      if (e.rank === 1) tr.classList.add('first-place');
+      if (myName && e.name.toLowerCase() === myName) tr.classList.add('me');
+      const td1 = document.createElement('td'); td1.textContent = e.rank;
+      const td2 = document.createElement('td'); td2.textContent = e.name;
+      const td3 = document.createElement('td'); td3.textContent = e.solves;
+      const td4 = document.createElement('td'); td4.textContent = e.points;
+      tr.append(td1, td2, td3, td4);
+      body.appendChild(tr);
+    });
+    renderRecord($('freeRecordLine'), d.record, true);
+  }
+
+  async function submitFreeSolve(actions) {
+    if (!state.freeToken) return; // сервер недоступен — остаётся локальный счёт
+    const name = (nameInput.value || '').trim();
+    if (!name) {
+      flash('Победа! Введите имя, чтобы попасть в общий рейтинг');
+      nameInput.focus();
+      return;
+    }
+    try {
+      const r = await fetch('/api/free/solve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, diff: state.diff, actions, elapsed: Date.now() - state.startTime, token: state.freeToken }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) {
+        if (d.error) flash(d.error);
+        return;
+      }
+      lastResult = { kind: 'free', diff: state.diff, target: state.target, actions: actions, score: d.score };
+      celebrateAchievements(d.achievements);
+      flash('+' + d.score + ' очков · сегодня ' + d.points + (d.rank ? ' · место №' + d.rank : '') + (d.hintsUsed ? ' · подсказок: ' + d.hintsUsed + ' (−' + d.penalty + ')' : ''), true);
+      refreshFreeLB();
+    } catch { /* сервер недоступен — локальный счёт засчитан */ }
+  }
+
+  async function fetchStreak() {
+    const name = (nameInput.value || '').trim();
+    const span = $('streakSpan');
+    if (!name) { span.style.display = 'none'; return; }
+    try {
+      const r = await fetch('/api/streak?name=' + encodeURIComponent(name));
+      if (!r.ok) throw new Error();
+      const d = await r.json();
+      if (d.streak > 0) {
+        $('streakVal').textContent = d.streak;
+        span.title = 'Всего играл: ' + d.days + ' дн.';
+        span.style.display = '';
+      } else {
+        span.style.display = 'none';
+      }
+    } catch { span.style.display = 'none'; }
+  }
+
+  async function copyText(t) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(t);
+        return true;
+      }
+    } catch { /* запасной вариант ниже */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = t;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch { return false; }
+  }
+
+  function applyPlayModeUI() {
+    const free = state.playMode === 'free';
+    $('targetLabel').textContent = free ? 'Число' : 'Цель дня';
+    $('dailyBlock').style.display = free ? 'none' : '';
+    $('freeBlock').style.display = free ? '' : 'none';
+    $('hintBtn').style.display = free ? '' : 'none';
+    if (free) renderFreeStats();
+  }
+
+  // Сброс: в свободной игре — новое число и обнуление серии
+  function handleReset() {
+    if (state.playMode === 'free') {
+      freeStats.streak = 0;
+      saveFreeStats();
+      renderFreeStats();
+      newFreeTarget();
+      flash('Новое число — серия сброшена', true);
+    } else {
+      resetBoard();
+    }
+  }
+
+  // --- сервер ---
+  async function loadTarget() {
+    try {
+      const r = await fetch('/api/target?diff=' + state.diff);
+      if (!r.ok) throw new Error();
+      const d = await r.json();
+      state.target = d.target;
+      render();
+    } catch {
+      flash('Сервер недоступен — обновите страницу позже');
+      targetEl.textContent = '?';
+    }
+  }
+
+  async function refreshLB() {
+    if (!state || state.playMode !== 'daily') return;
+    try {
+      const r = await fetch('/api/leaderboard?diff=' + state.diff + '&mode=' + state.mode + '&range=' + lbRange);
+      if (!r.ok) throw new Error();
+      const d = await r.json();
+      renderLB(d);
+    } catch {
+      lbDate.textContent = 'рейтинг недоступен';
+    }
+  }
+
+  function renderLB(d) {
+    const modeLabel = state.mode === 'expr' ? '✏️ выражение' : '⛓ цепочка';
+    const diffLabel = ({ easy: '🟢 лёгкая', medium: '🟡 средняя', hard: '🔴 сложная' })[d.diff] || d.diff;
+    lbDate.textContent = 'режим: ' + modeLabel + ' · сложность: ' + diffLabel + ' · ' + (d.range === 'alltime' ? 'за всё время' : fmtDate(d.date));
+    const alltime = d.range === 'alltime';
+    $('lbCol3').textContent = alltime ? 'Дней' : 'Действия';
+    const myName = (nameInput.value || '').trim().toLowerCase();
+    lbBody.innerHTML = '';
+    emptyLb.style.display = d.list.length ? 'none' : 'block';
+    emptyLb.textContent = alltime ? 'Пока нет результатов — стань первым в вечном топ!' : 'Сегодня пока никто не победил — будь первым!';
+    d.list.forEach(e => {
+      const tr = document.createElement('tr');
+      if (e.rank === 1) tr.classList.add('first-place');
+      if (myName && e.name.toLowerCase() === myName) tr.classList.add('me');
+      const td1 = document.createElement('td'); td1.textContent = e.rank;
+      const td2 = document.createElement('td'); td2.textContent = e.name;
+      const td3 = document.createElement('td'); td3.textContent = alltime ? e.days : e.actions;
+      const td4 = document.createElement('td'); td4.textContent = e.score;
+      tr.append(td1, td2, td3, td4);
+      lbBody.appendChild(tr);
+    });
+    renderRecord($('recordLine'), d.record, false);
+  }
+
+  function renderRecord(el, rec, isFree) {
+    if (!rec) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    const extra = isFree && rec.target ? ' (число ' + fmt(rec.target) + ')' : '';
+    el.textContent = '🏆 Рекорд всех времён: ' + rec.name + ' — ' + rec.score + ' очков' + extra + ' · ' + fmtDate(rec.date);
+  }
+
+  // --- игровой процесс ---
+  function pushHistory() {
+    // чекпоунт перед шагом: только чистое состояние (набранный ввод относится к отменяемому шагу)
+    state.history.push({
+      acc: state.acc, actions: state.actions, tapeLen: state.tape.length,
+    });
+  }
+
+  // применяет acc <op> operand и пишет шаг в ленту; false — если шаг не засчитан
+  function applyStep() {
+    if (state.op === null || state.operand === null) return false;
+    if (state.op === '÷' && state.operand === 0) { flash('Нельзя делить на 0!'); return false; }
+    pushHistory();
+    const prev = state.acc;
+    const res = applyOp(prev, state.op, state.operand);
+    state.acc = res;
+    state.actions++;
+    state.tape.push(`${fmt(prev)} ${state.op} ${state.operand} = ${fmt(res)}`);
+    state.operand = null;
+    return true;
+  }
+
+  function pressDigit(d) {
+    if (state.over) return;
+    state.operand = d; // операнд всегда однозначный: новая цифра заменяет прежнюю
+    render();
+  }
+
+  function pressOp(o) {
+    if (state.over) return;
+    if (state.target === null) { flash('Цель ещё не загружена'); return; }
+    if (state.operand === null) {
+      if (state.op === null) {
+        // продолжение прямо от результата: 8 → × → 4 → = → 32
+        if (state.acc !== 0 || state.actions > 0) { state.op = o; render(); return; }
+        flash('Сначала введите цифру (0–9), затем операцию');
+        return;
+      }
+      state.op = o; // замена отложенной операции
+      render();
+      return;
+    }
+    if (state.op !== null) {
+      if (!applyStep()) return; // например, деление на 0
+      state.op = o;
+      render();
+      checkWin();
+      return;
+    }
+    if (state.acc !== 0 || state.actions > 0) {
+      // цифра применяется прямо к текущему результату: 8 → 4 → + = 12
+      if (o === '÷' && state.operand === 0) { flash('Нельзя делить на 0!'); return; }
+      pushHistory();
+      const prev = state.acc;
+      const res = applyOp(prev, o, state.operand);
+      state.acc = res;
+      state.actions++;
+      state.tape.push(`${fmt(prev)} ${o} ${state.operand} = ${fmt(res)}`);
+      state.operand = null;
+      render();
+      checkWin();
+      return;
+    }
+    // самое начало: введённая цифра становится левым операндом (шаг ещё не засчитан — чекпоунт не нужен)
+    state.acc = state.operand;
+    state.op = o;
+    state.operand = null;
+    render();
+  }
+
+  function pressEquals() {
+    if (state.over) return;
+    if (state.mode === 'expr') { flash('Победа наступает автоматически, когда значение равно цели'); return; }
+    if (state.op === null || state.operand === null) { flash('Сначала введите цифру и операцию, затем ='); return; }
+    if (!applyStep()) return;
+    state.op = null;
+    render();
+    checkWin();
+  }
+
+  // C — стирает только ввод (цифру и операцию), результат сохраняет
+  function pressClear() {
+    if (state.over) return;
+    if (state.mode === 'expr') {
+      if (!state.expr) { flash('Выражение пустое'); return; }
+      state.expr = '';
+      exprInput.value = '';
+      handleExprInput();
+      flash('Выражение очищено');
+      return;
+    }
+    if (state.operand !== null || state.op !== null) {
+      state.operand = null;
+      state.op = null;
+      flash('Ввод стёрт — результат сохранён');
+      render();
+    } else {
+      flash('Сейчас нечего стирать');
+    }
+  }
+
+  // ⌫ / Backspace — отменяет последний засчитанный шаг ЦЕЛИКОМ за одно нажатие
+  function undo() {
+    if (state.over) return;
+    if (state.mode === 'expr') { deleteLastExprChar(); return; }
+    if (!state.history.length) { flash('Шагов пока нет — отменять нечего'); return; }
+    const cp = state.history.pop();
+    // первый шаг отменяется до пустого состояния: набранные цифры были его частью
+    state.acc = cp.tapeLen === 0 ? 0 : cp.acc;
+    state.actions = cp.actions;
+    state.tape.length = cp.tapeLen;
+    state.op = null;
+    state.operand = null;
+    flash('Последний шаг отменён');
+    render();
+  }
+
+  function checkWin() {
+    if (Math.abs(state.acc - state.target) < 1e-6) win(state.actions);
+  }
+
+  function win(actions) {
+    state.over = true;
+    if (state.playMode === 'free') {
+      freeStats.solved++;
+      freeStats.streak++;
+      if (freeStats.streak > freeStats.best) freeStats.best = freeStats.streak;
+      saveFreeStats();
+      renderFreeStats();
+      flash('✅ ' + fmt(state.target) + ' — верно за ' + actions + ' ' + plural(actions, 'действие', 'действия', 'действий') + '! Следующее число...', true);
+      submitFreeSolve(actions);
+      setTimeout(() => {
+        if (state.playMode === 'free' && state.over) newFreeTarget();
+      }, 1400);
+      return;
+    }
+    pendingSubmit = { actions, elapsed: Date.now() - state.startTime };
+    const name = (nameInput.value || '').trim();
+    if (!name) {
+      flash('Победа! Введите имя, чтобы попасть в рейтинг');
+      nameInput.focus();
+      return;
+    }
+    submitResult();
+  }
+
+  async function submitResult() {
+    if (!pendingSubmit) return;
+    const name = (nameInput.value || '').trim();
+    if (!name) return;
+    const payload = { name, diff: state.diff, mode: state.mode, actions: pendingSubmit.actions, elapsed: pendingSubmit.elapsed };
+    pendingSubmit = null;
+    try {
+      const r = await fetch('/api/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) {
+        flash(d.error || 'не удалось отправить результат');
+        return;
+      }
+      const modeWord = state.mode === 'expr' ? 'выражение' : 'цепочка';
+      modalText.textContent = `Число ${fmt(state.target)} получено за ${payload.actions} ${plural(payload.actions, 'действие', 'действия', 'действий')} (режим: ${modeWord}). ` +
+        (d.rank ? `Ваше место в рейтинге дня: №${d.rank}.` : 'Результат засчитан, но не попал в топ-50 — попробуйте лучше!');
+      modalScore.textContent = '+' + d.score + ' очков';
+      const pb = $('modalPb');
+      if (d.personalBest) {
+        pb.textContent = '🏆 Новый личный рекорд дня!';
+        pb.style.display = '';
+      } else {
+        pb.style.display = 'none';
+      }
+      modal.classList.add('show');
+      lastResult = { kind: 'daily', diff: state.diff, target: state.target, actions: payload.actions, score: d.score, date: d.date || '' };
+      celebrateAchievements(d.achievements);
+      fetchStreak();
+      refreshLB();
+    } catch {
+      flash('Сервер недоступен — результат не отправлен');
+    }
+  }
+
+  function plural(n, one, few, many) {
+    const m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+  }
+
+  // --- события ---
+  $('keys').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (state.mode === 'expr') {
+      if (btn.dataset.digit !== undefined) appendExpr(btn.dataset.digit);
+      else if (btn.dataset.op) appendExpr(btn.dataset.op);
+      else if (btn.id === 'clearKey') pressClear();
+      else if (btn.id === 'equalsKey') pressEquals();
+      return;
+    }
+    if (btn.dataset.digit !== undefined) pressDigit(+btn.dataset.digit);
+    else if (btn.dataset.op) pressOp(btn.dataset.op);
+    else if (btn.id === 'clearKey') pressClear();
+    else if (btn.id === 'equalsKey') pressEquals();
+  });
+
+  $('newGame').addEventListener('click', handleReset);
+  $('undoBtn').addEventListener('click', undo);
+
+  $('modeRow').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const m = btn.dataset.mode;
+    if (!m || m === state.mode) return;
+    state.mode = m;
+    document.querySelectorAll('#modeRow button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    resetBoard();
+    applyModeUI();
+    refreshLB();
+  });
+
+  $('playRow').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const m = btn.dataset.play;
+    if (!m || m === state.playMode) return;
+    state.playMode = m;
+    document.querySelectorAll('#playRow button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (m === 'free') {
+      newFreeTarget();
+      refreshFreeLB();
+    } else {
+      resetBoard();
+      loadTarget();
+      refreshLB();
+    }
+    applyPlayModeUI();
+  });
+
+  $('exprUtil').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.append) appendExpr(btn.dataset.append);
+    else if (btn.id === 'exprBack') deleteLastExprChar();
+  });
+
+  exprInput.addEventListener('input', () => {
+    if (state.over) return;
+    state.expr = exprInput.value;
+    handleExprInput();
+  });
+
+  function applyModeUI() {
+    const isExpr = state.mode === 'expr';
+    $('exprRow').style.display = isExpr ? '' : 'none';
+    $('exprUtil').style.display = isExpr ? '' : 'none';
+    $('undoBtn').textContent = isExpr ? '⌫ Стереть символ' : '⌫ Отменить шаг';
+    $('undoBtn').title = isExpr ? 'Стереть последний символ выражения' : 'Отменить последний шаг целиком: калькулятор вернётся к предыдущему результату. То же, что Backspace';
+    if (isExpr) exprInput.focus({ preventScroll: true });
+  }
+
+  function appendExpr(s) {
+    if (state.over) return;
+    state.expr += s;
+    exprInput.value = state.expr;
+    handleExprInput();
+    exprInput.focus({ preventScroll: true });
+  }
+
+  function deleteLastExprChar() {
+    if (state.over) return;
+    if (!state.expr) { flash('Выражение пустое'); return; }
+    state.expr = state.expr.slice(0, -1);
+    exprInput.value = state.expr;
+    handleExprInput();
+  }
+
+  function handleExprInput() {
+    const r = evaluateExpression(state.expr);
+    state.exprEval = r;
+    if (!r.error && r.value !== null) state.exprShown = r.value;
+    render();
+    if (!r.error && r.value !== null && state.target !== null && Math.abs(r.value - state.target) < 1e-6) win(r.actions);
+  }
+
+  $('diffs').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    document.querySelectorAll('#diffs button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.diff = btn.dataset.diff;
+    if (state.playMode === 'free') {
+      newFreeTarget();
+    } else {
+      resetBoard();
+      loadTarget();
+      refreshLB();
+    }
+  });
+
+  nameInput.addEventListener('change', () => {
+    localStorage.setItem(NAME_KEY, nameInput.value.trim());
+    fetchStreak();
+    if (pendingSubmit) submitResult();
+  });
+
+  $('refreshLb').addEventListener('click', refreshLB);
+  $('refreshFreeLb').addEventListener('click', refreshFreeLB);
+
+  async function doShare() {
+    const diffOf = (lastResult && lastResult.diff) || state.diff;
+    const diffLabel = ({ easy: 'лёгкая', medium: 'средняя', hard: 'сложная' })[diffOf] || diffOf;
+    let text;
+    if (lastResult && lastResult.kind === 'daily') {
+      text = `🎯 Числовая битва: цель дня ${fmtDate(lastResult.date)} (${diffLabel}) — ${fmt(lastResult.target)} за ${lastResult.actions} д. → ${lastResult.score} очков 🔥`;
+      const span = $('streakSpan');
+      if (span.style.display !== 'none') text += ' · серия ' + $('streakVal').textContent + ' дн.';
+    } else if (lastResult && lastResult.kind === 'free') {
+      text = `∞ Числовая битва (свободная, ${diffLabel}): число ${fmt(lastResult.target)} за ${lastResult.actions} д. → +${lastResult.score} очков`;
+    } else {
+      text = `🎯 Числовая битва: цель дня (${diffLabel}) — ${state.target !== null ? fmt(state.target) : '…'}. Реши за минимум действий! 🔥`;
+    }
+    text += '\n' + location.origin;
+    const ok = await copyText(text);
+    flash(ok ? 'Скопировано — вставь друзьям ✓' : 'Не удалось скопировать', ok);
+  }
+
+  $('shareBtn').addEventListener('click', doShare);
+  $('modalShareBtn').addEventListener('click', doShare);
+
+  async function useHint() {
+    if (!state.freeToken) { flash('Подсказки работают только при подключённом сервере'); return; }
+    try {
+      const r = await fetch('/api/hint', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: state.freeToken, diff: state.diff }),
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) { flash(d.error || 'подсказка недоступна'); return; }
+      state.hintLines.push('💡 ' + d.hint);
+      render();
+    } catch { flash('Сервер недоступен — подсказка не выдана'); }
+  }
+
+  $('hintBtn').addEventListener('click', useHint);
+
+  // --- достижения ---
+  let achQueue = [];
+  let achTimer = null;
+
+  function showAchPop() {
+    const pop = $('achPop');
+    if (!achQueue.length) { pop.classList.remove('show'); return; }
+    const a = achQueue.shift();
+    $('achPopIcon').textContent = a.icon;
+    $('achPopName').textContent = a.title;
+    $('achPopDesc').textContent = a.desc;
+    pop.classList.add('show');
+    clearTimeout(achTimer);
+    achTimer = setTimeout(showAchPop, 3500);
+  }
+
+  function celebrateAchievements(list) {
+    if (!list || !list.length) return;
+    $('achPopLabel').textContent = list.length > 1 ? 'Достижения получены!' : 'Достижение получено!';
+    achQueue.push(...list);
+    showAchPop();
+  }
+
+  async function openAchModal() {
+    const name = (nameInput.value || '').trim();
+    const grid = $('achGrid');
+    $('achModal').classList.add('show');
+    grid.innerHTML = '';
+    try {
+      const r = await fetch('/api/achievements?name=' + encodeURIComponent(name));
+      const d = await r.json();
+      (d.list || []).forEach(a => {
+        const div = document.createElement('div');
+        div.className = 'ach-item' + (a.earned ? '' : ' locked');
+        const top = document.createElement('div');
+        top.className = 'ach-top';
+        top.textContent = a.icon + ' ' + a.title;
+        const desc = document.createElement('div');
+        desc.className = 'ach-desc';
+        desc.textContent = a.desc;
+        div.append(top, desc);
+        if (a.earned && a.date) {
+          const dt = document.createElement('div');
+          dt.className = 'ach-date';
+          dt.textContent = 'Получено ' + fmtDate(a.date);
+          div.appendChild(dt);
+        }
+        grid.appendChild(div);
+      });
+    } catch {
+      grid.innerHTML = '<div class="ach-item">Не удалось загрузить</div>';
+    }
+  }
+
+  $('achBtn').addEventListener('click', openAchModal);
+  $('achClose').addEventListener('click', () => $('achModal').classList.remove('show'));
+  $('achPopClose').addEventListener('click', () => { clearTimeout(achTimer); showAchPop(); });
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.range-row button');
+    if (!btn) return;
+    const r = btn.dataset.range;
+    if (!r || r === lbRange) return;
+    lbRange = r;
+    document.querySelectorAll('.range-row button').forEach(b => {
+      b.classList.toggle('active', b.dataset.range === lbRange);
+    });
+    refreshLB();
+    refreshFreeLB();
+  });
+  $('againBtn').addEventListener('click', () => { modal.classList.remove('show'); resetBoard(); });
+  $('closeBtn').addEventListener('click', () => modal.classList.remove('show'));
+
+  document.addEventListener('keydown', (e) => {
+    if (document.activeElement === nameInput) return;
+    if (modal.classList.contains('show')) {
+      if (e.key === 'Escape') modal.classList.remove('show');
+      return;
+    }
+    if (state.mode === 'expr') {
+      if (document.activeElement === exprInput) return; // в поле печатаем как обычно
+      if (/^[0-9]$/.test(e.key)) { appendExpr(e.key); return; }
+      if (e.key === '+' || e.key === '(' || e.key === ')') { appendExpr(e.key); return; }
+      if (e.key === '-') { appendExpr('−'); return; }
+      if (e.key === '*') { appendExpr('×'); return; }
+      if (e.key === '/') { e.preventDefault(); appendExpr('÷'); return; }
+      if (e.key === 'Backspace') { e.preventDefault(); deleteLastExprChar(); return; }
+      if (e.key === 'Escape') { pressClear(); return; }
+      if (e.key === 'Delete') { handleReset(); return; }
+      return;
+    }
+    if (/^[0-9]$/.test(e.key)) pressDigit(+e.key);
+    else if (e.key === '+') pressOp('+');
+    else if (e.key === '-') pressOp('−');
+    else if (e.key === '*') pressOp('×');
+    else if (e.key === '/') { e.preventDefault(); pressOp('÷'); }
+    else if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); pressEquals(); }
+    else if (e.key === 'Backspace') undo();
+    else if (e.key === 'Escape') pressClear();
+    else if (e.key === 'Delete') handleReset();
+  });
+
+  // --- старт ---
+  freeStats = loadFreeStats();
+  resetBoard();
+  applyModeUI();
+  applyPlayModeUI();
+  nameInput.value = localStorage.getItem(NAME_KEY) || '';
+  fetchStreak();
+  loadTarget();
+  refreshLB();
+  setInterval(() => { refreshLB(); refreshFreeLB(); }, 30000);
+})();
+</script>
+</body>
+</html>
